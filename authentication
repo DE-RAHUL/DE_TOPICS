@@ -1,0 +1,51 @@
+Workplace scenario
+A security review finds human users signing in with passwords only, a BI tool storing a shared password, and logins from unknown IP addresses. You must tighten sign-in without breaking reports and service jobs.
+
+
+      
+How it works
+1. Authentication vs authorization. Authentication proves who you are. Authorization, through roles and privileges, decides what you can do. Fix sign-in first, then access.
+
+2. Multi-factor authentication (MFA). MFA adds a second factor to a password. Snowflake supports passkeys, authenticator apps (TOTP codes) and Duo. Authentication policies can require MFA and limit which methods are allowed. MFA is for human users; Snowflake is rolling out MFA as required for password sign-ins.
+
+3. Federated authentication and SSO. With SAML 2.0 federated authentication, an identity provider such as Okta or Microsoft Entra ID signs users in, and Snowflake trusts it. This gives single sign-on (SSO) and lets the company manage users centrally.
+
+4. OAuth. OAuth lets applications get access tokens instead of storing passwords. Snowflake OAuth suits interactive tools where a user signs in through a browser, such as Tableau. External OAuth uses an external authorization server and suits programmatic clients. Both are set up with a security integration.
+
+5. Key-pair authentication. Service users and scripts can sign in with a private key instead of a password. Keep the private key in a secure vault and never in code or logs.
+
+6. Network policies. A network policy controls where sign-ins can come from, using allowed and blocked lists built from network rules such as IP ranges. Policies can be set for the account, a user or a security integration; the most specific wins, and blocked beats allowed.
+
+7. Account identifiers. Clients connect with an account identifier, usually orgname-accountname. A wrong identifier is a connection problem, not a permissions problem.
+
+8. Exam traps. MFA is for people, not service accounts; use key-pair or OAuth for services. A user-level network policy overrides the account-level one. Network policies control inbound access, not outbound calls.
+
+9. Remember in one line. People: SSO plus MFA. Applications: OAuth or key-pair. Locations: network policies.
+
+10. Key terms. Authentication, MFA, passkey, TOTP, SAML, SSO, identity provider, OAuth, security integration, key-pair authentication, network policy, network rule, account identifier.
+
+11. Further reading (Snowflake docs): MFA — docs.snowflake.com/en/user-guide/security-mfa. Federated authentication — docs.snowflake.com/en/user-guide/admin-security-fed-auth-overview. OAuth — docs.snowflake.com/en/user-guide/oauth-intro. Network policies — docs.snowflake.com/en/user-guide/network-policies.
+
+12. Practice scenario on Cloudyard: Zero-copy CRM: read Snowflake from Salesforce with OAuth — cloudyard.in/2025/10/zero-copy-crm-read-snowflake-from-salesforce-with-oauth/.
+
+
+      
+Allow sign-ins only from the office network
+-- A network rule listing the office IP range
+CREATE NETWORK RULE office_ips
+  MODE = INGRESS
+  TYPE = IPV4
+  VALUE_LIST = ('203.0.113.0/24');
+
+-- A policy that allows only that rule
+CREATE NETWORK POLICY office_only
+  ALLOWED_NETWORK_RULE_LIST = ('office_ips');
+
+-- Apply it to one user first to test, then to the account
+ALTER USER report_analyst SET NETWORK_POLICY = office_only;
+After the policy is applied, REPORT_ANALYST can sign in only from 203.0.113.x addresses; attempts from other IPs are rejected. Testing on one user first avoids locking everyone out. Creating network policies needs SECURITYADMIN or higher, or the CREATE NETWORK POLICY privilege.
+
+
+      
+Apply it
+For each case, pick a sign-in method: (a) 400 employees who already use Okta, (b) a nightly Python job, (c) Tableau Desktop used by analysts, (d) a contractor who must sign in only from the office.
