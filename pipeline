@@ -1,0 +1,61 @@
+Workplace scenario
+New orders land in a RAW_ORDERS table all day. The business wants a cleaned ORDERS table and a daily revenue table that are never more than 15 minutes behind. You can build this with streams and tasks, or with dynamic tables. You need to know how each works and when to choose which.
+
+
+      
+How it works
+1. Streams. A stream records the changes (inserts, updates and deletes) made to a table since it was last read, so you process only new or changed rows. This is change data capture. The stream stores only an offset, not a copy of the data.
+
+2. Stream columns. Rows from a stream include METADATA$ACTION (INSERT or DELETE), METADATA$ISUPDATE (TRUE when the row is part of an update, which shows as a DELETE and INSERT pair) and METADATA$ROW_ID.
+
+3. Stream types. A standard stream tracks inserts, updates and deletes. An append-only stream tracks only inserts and is faster for insert-only loads. Insert-only streams are for external tables and some externally managed tables.
+
+4. How a stream moves forward. Selecting from a stream does not move its offset. The offset moves only when the stream is used in a DML statement such as INSERT or MERGE that commits. A stream becomes stale if it is not read within the table's data retention period, and then it must be re-created.
+
+5. Tasks. A task runs SQL or a stored procedure on a schedule, either every N minutes or on a CRON schedule. Serverless tasks let Snowflake size the compute; user-managed tasks use a warehouse you choose. Tasks can be chained into a task graph. With WHEN SYSTEM$STREAM_HAS_DATA('stream'), a task skips runs when there is nothing new. A new task is suspended until you run ALTER TASK ... RESUME.
+
+6. Dynamic tables. A dynamic table stores the result of a SELECT and Snowflake keeps it up to date. You set TARGET_LAG (how far behind it may be, at least 60 seconds) and a WAREHOUSE for refreshes. Snowflake works out dependencies and refreshes incrementally when it can.
+
+7. Which to choose. Use dynamic tables when the logic is a SELECT, including joins and aggregations, and minutes of lag is fine. Use streams and tasks when you need procedural logic, calls to stored procedures, exact scheduling, or freshness under one minute.
+
+8. Exam traps. Selecting from a stream does not consume it. A stream goes stale if it is not read within the table's retention period. New tasks are suspended until resumed. A dynamic table's target lag is at least 60 seconds.
+
+9. Remember in one line. Streams find changes, tasks run work, dynamic tables declare the result.
+
+10. Key terms. Stream, offset, change data capture, append-only stream, stale stream, task, task graph, dynamic table, target lag.
+
+11. Further reading (Snowflake docs): Streams — docs.snowflake.com/en/user-guide/streams-intro. Tasks — docs.snowflake.com/en/user-guide/tasks-intro. Dynamic tables — docs.snowflake.com/en/user-guide/dynamic-tables-about.
+
+12. Practice scenarios on Cloudyard: Transaction block with streams — cloudyard.in/2021/11/snowflake-transaction-block-with-streams/. Significance of task graphs — cloudyard.in/2025/03/significance-of-snowflake-task-graphs/. Dynamic table and alerts — cloudyard.in/2024/05/dynamic-table-and-alerts-for-customer-purchase-notifications/.
+
+
+      
+Same pipeline two ways: stream + task, or dynamic table
+-- Option A: stream + task
+CREATE STREAM raw_orders_stream ON TABLE raw_orders APPEND_ONLY = TRUE;
+
+CREATE TASK load_orders
+  WAREHOUSE = etl_wh
+  SCHEDULE = '15 MINUTES'
+  WHEN SYSTEM$STREAM_HAS_DATA('raw_orders_stream')
+AS
+  INSERT INTO orders (order_id, customer_id, amount)
+  SELECT order_id, customer_id, amount
+  FROM raw_orders_stream;
+
+ALTER TASK load_orders RESUME;
+
+-- Option B: dynamic table
+CREATE DYNAMIC TABLE daily_revenue
+  TARGET_LAG = '15 minutes'
+  WAREHOUSE = etl_wh
+AS
+  SELECT order_date, SUM(amount) AS revenue
+  FROM orders
+  GROUP BY order_date;
+In option A, every 15 minutes the task checks the stream; if there are new rows it inserts them into ORDERS and the stream's offset moves forward, otherwise the run is skipped. In option B, Snowflake keeps DAILY_REVENUE no more than about 15 minutes behind ORDERS without any task code.
+
+
+      
+Apply it
+Your stream-and-task pipeline loaded no new orders today. The task history shows runs were skipped, and someone mentions they tested the stream earlier with a SELECT. List what you would check.
