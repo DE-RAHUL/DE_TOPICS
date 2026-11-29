@@ -1,0 +1,53 @@
+Workplace scenario
+The support team has thousands of customer comments a day and wants each one tagged by topic and sentiment. Finance wants a 30-day sales forecast. Nobody wants to move data out of Snowflake or run a separate ML platform.
+
+
+      
+How it works
+1. Cortex AI functions. Snowflake Cortex AI functions let you call large language models from SQL, close to your data. Examples include AI_COMPLETE (send a prompt), AI_CLASSIFY (assign categories), AI_FILTER (true or false for a condition), AI_SENTIMENT, AI_EXTRACT, AI_SUMMARIZE_AGG, AI_TRANSLATE, AI_EMBED and AI_PARSE_DOCUMENT.
+
+2. Using them on a table. You call them like normal functions on a column, for example AI_CLASSIFY(comment, ['billing', 'delivery', 'product']). Many return JSON objects, so read the result with path notation, such as :labels[0].
+
+3. Access. A role needs the USE AI FUNCTIONS account privilege and the CORTEX_USER or AI_FUNCTIONS_USER database role. Functions are available in selected regions.
+
+4. Cost and testing. AI functions are billed by usage, which grows with the amount of text processed. AI_COUNT_TOKENS estimates the size of an input. Test on a small sample with LIMIT before running on millions of rows.
+
+5. Snowflake ML functions. ML functions give you common models without writing training code: Forecasting predicts future values of a time series, Anomaly Detection flags unusual values, Classification sorts rows into classes, and Top Insights finds which dimensions explain a change in a metric.
+
+6. How ML functions work. You create a model object from a table or view, which trains it, and then call a method on the model, such as !FORECAST. Trained models use storage, so drop models you no longer need.
+
+7. Keep a human check. AI output can be wrong. Spot-check results, keep the original text, and avoid fully automatic decisions on important outcomes.
+
+8. Cortex Search. Cortex Search is a managed search service over text that combines vector and keyword search. It powers chat and search apps that must find relevant documents first (retrieval-augmented generation). You create it with CREATE CORTEX SEARCH SERVICE, choosing the text column, a warehouse for refreshes and a target lag.
+
+9. Cortex Analyst. Cortex Analyst turns business questions in plain language into SQL over structured data. Its accuracy depends on a semantic view that defines business terms, metrics and table relationships. Apps call it through a REST API.
+
+10. Exam traps. AI functions need the right database role and are available only in supported regions. Cortex Search is for finding text; Cortex Analyst is for questions over tables. Test AI functions on a sample first, because cost grows with the amount of text.
+
+11. Remember in one line. Text tasks: AI functions. Find documents: Cortex Search. Ask questions of tables: Cortex Analyst. Predict numbers: ML functions.
+
+12. Key terms. Cortex AI functions, large language model, AI_CLASSIFY, AI_SENTIMENT, token, ML functions, forecasting, anomaly detection.
+
+13. Further reading (Snowflake docs): Cortex AI functions — docs.snowflake.com/en/user-guide/snowflake-cortex/aisql. ML functions — docs.snowflake.com/en/guides-overview-ml-functions. Forecasting — docs.snowflake.com/en/user-guide/ml-functions/forecasting.
+
+14. Practice scenarios on Cloudyard: Smart insurance claim photo triage with Cortex AI — cloudyard.in/2026/06/smart-insurance-claim-photo-triage-system-with-cortex-ai/. More examples in the Snowflake Machine Learning category — cloudyard.in/category/snowflakecloud/ml/.
+
+
+      
+Tag comments with AI, then forecast sales
+-- Topic and sentiment for a sample of comments
+SELECT comment_id,
+       AI_CLASSIFY(comment_text, ['billing', 'delivery', 'product']):labels[0]::VARCHAR AS topic,
+       AI_SENTIMENT(comment_text):categories[0]:sentiment::VARCHAR AS sentiment
+FROM support_comments
+LIMIT 20;
+
+-- Train a forecast model on daily sales, then predict 30 days
+CREATE SNOWFLAKE.ML.FORECAST sales_model(
+  INPUT_DATA => TABLE(daily_sales),
+  TIMESTAMP_COLNAME => 'sale_date',
+  TARGET_COLNAME => 'revenue'
+);
+
+SELECT * FROM TABLE(sales_model!FORECAST(FORECASTING_PERIODS => 30));
+The first query returns each comment with one topic and an overall sentiment such as positive, negative, neutral or mixed. The forecast returns 30 rows with TS (the date), FORECAST, LOWER_BOUND and UPPER_BOUND, giving a likely range for each day.
