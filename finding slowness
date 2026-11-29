@@ -1,0 +1,55 @@
+Workplace scenario
+A report query that used to take 12 seconds now takes 74 seconds. A teammate wants to double the warehouse size straight away. Before spending more, you want to know where the extra time is going.
+
+
+      
+How it works
+1. Start with the time breakdown. In query history, compare a slow run with a normal run of the same query. Look at wait time because the warehouse was busy, wait time for start-up, compilation time and execution time. Work on the part that grew.
+
+2. Waiting or running? If the query is mostly waiting, the warehouse is short of capacity or starting up, and the fix is about the warehouse. If the query is mostly running, open its Query Profile to see what it is doing.
+
+3. Query Profile. Query Profile in Snowsight shows the query as a tree of steps (operators) such as TableScan, Join and Aggregate, with each step's share of the time. Its statistics include bytes scanned, partitions scanned versus total, bytes spilled to local or remote storage and the share of data read from cache.
+
+4. Common problems. An exploding join produces far more rows than it receives, often because of a missing or wrong join condition. UNION instead of UNION ALL adds extra work to remove duplicates. Spilling means intermediate data did not fit in memory and was written to disk, which slows the query a lot, especially remote spilling. Poor pruning means partitions scanned is close to partitions total.
+
+5. Pruning. Snowflake keeps the minimum and maximum values of each column for every micro-partition, and skips partitions that cannot match your filter. Not every filter expression can be used for this, so if a narrow filter still scans almost all partitions, look at how the filter is written.
+
+6. Fix in the right order. First reduce the data the query reads and the in-between rows it creates: select only needed columns, filter early, and check join keys. If it still spills, try a larger warehouse. Change one thing at a time and compare on the same data.
+
+7. Test fairly. A repeated query may return a stored result instantly, which hides the real run time. For performance tests, turn off result reuse in your session with ALTER SESSION SET USE_CACHED_RESULT = FALSE.
+
+8. Exam traps. High queued time is a capacity problem, not a slow query. Partitions scanned close to partitions total means poor pruning. Remote spilling hurts more than local spilling. Test with USE_CACHED_RESULT turned off.
+
+9. Remember in one line. Find the slow step first: waiting, compiling, scanning, joining or spilling.
+
+10. Key terms. Query history, Query Profile, operator, pruning, partitions scanned, spilling, exploding join.
+
+11. Further reading (Snowflake docs): Monitor query activity and Query Profile — docs.snowflake.com/en/user-guide/ui-snowsight-activity. Micro-partitions and pruning — docs.snowflake.com/en/user-guide/tables-clustering-micropartitions.
+
+
+      
+Compare slow and normal runs of the same report
+-- Needs a role that can read the SNOWFLAKE database.
+-- This assumes the report sets QUERY_TAG = 'monthly_sales_report'.
+-- Without a tag, filter on query_text instead.
+SELECT query_id,
+       start_time,
+       ROUND(total_elapsed_time / 1000, 1) AS total_s,
+       ROUND(queued_overload_time / 1000, 1) AS wait_busy_s,
+       ROUND(execution_time / 1000, 1) AS run_s,
+       partitions_scanned,
+       partitions_total,
+       bytes_spilled_to_local_storage,
+       bytes_spilled_to_remote_storage
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE query_tag = 'monthly_sales_report'
+  AND start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
+ORDER BY start_time;
+Each run of the report appears as one row. If wait_busy_s grew, the problem is capacity. If run_s grew together with partitions_scanned, the query reads more data than before. If spilled bytes appear, the query needs more memory than the warehouse has. Open the slowest query_id in Query Profile to see which step takes the most time.
+
+
+      
+Apply it
+A slow run scans 890 of 1,000 partitions, and one join turns 2 million input rows into 25 million output rows. Write two possible causes and how you would test each one.
+
+Worked reasoning
