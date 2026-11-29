@@ -1,0 +1,57 @@
+Workplace scenario
+Dashboards on one warehouse get a rush of users at 09:00 and are almost idle in the afternoon. Users complain that dashboards are slow in the morning, and finance asks why the monthly credits keep growing. You need to fix the mornings without wasting money in the afternoons.
+
+
+      
+How it works
+1. How warehouses cost money. A warehouse uses credits while it runs. Each size step (X-Small, Small, Medium, Large and so on) doubles the credits per hour. Billing is per second, with a minimum of 60 seconds every time the warehouse starts.
+
+2. Where query time goes. A query's time has parts: waiting because the warehouse is busy (queued overload time), waiting for the warehouse to start (queued provisioning time), planning (compilation time) and running (execution time). Find which part grew before you choose a fix.
+
+3. Bigger warehouse (scale up). A larger size gives one query more compute and memory. It helps large, complex queries and queries that spill to disk. Resizing does not affect queries that are already running; only queued and new queries use the new size.
+
+4. More clusters (scale out). A multi-cluster warehouse adds clusters of the same size when many queries are waiting, and removes them when the rush is over. It helps with many users at once, not with one slow query. It needs Enterprise Edition or higher. The most it can cost per hour is the size's rate multiplied by the maximum number of clusters.
+
+5. Scaling policy. In auto-scale mode, the Standard policy starts clusters quickly to avoid queues. The Economy policy saves credits by starting a new cluster only when there is enough work to keep it busy for about 6 minutes, so queries may wait longer.
+
+6. Auto-suspend and auto-resume. Auto-suspend stops a warehouse after a set idle time so you stop paying. Short values save credits, but each restart costs at least 60 seconds and clears the warehouse's local cache, so the first queries after a restart can be slower. Do not set it shorter than the normal gaps between queries.
+
+7. Spending limits. A resource monitor sets a credit limit for a period such as a month. At chosen percentages it can notify, suspend the warehouse after running queries finish, or suspend it immediately. A suspended warehouse cannot be resumed until the limit is raised or the next period starts. Only account administrators can create resource monitors.
+
+8. One warehouse per workload. Give different workloads, such as loading, dashboards and data science, their own warehouses so each can be sized and suspended to fit its pattern.
+
+9. Gen1, Gen2 and Snowpark-optimized. Gen2 standard warehouses use faster hardware and software, with the biggest gains for DELETE, UPDATE, MERGE and table scans. Create one with GENERATION = '2'; in most regions new standard warehouses default to Gen2. Snowpark-optimized warehouses give much more memory per node for memory-heavy Snowpark and ML work.
+
+10. Configure by workload. Ad-hoc queries: a modest size with a short auto-suspend. Data loading: a bigger warehouse helps only when there are many files to load in parallel, and keep loading separate from BI. BI and reporting: multi-cluster auto-scale for many users, with auto-suspend long enough to keep the cache warm.
+
+11. Exam traps. Multi-cluster helps many concurrent queries, not one slow query. Resizing does not speed up queries already running. Economy saves credits but lets queries wait longer. Every warehouse start is billed for at least 60 seconds.
+
+12. Remember in one line. Slow query: size up. Many queries waiting: scale out. Idle: suspend.
+
+13. Key terms. Warehouse size, credit, auto-suspend, multi-cluster warehouse, scaling policy, resource monitor.
+
+14. Further reading (Snowflake docs): Warehouse considerations — docs.snowflake.com/en/user-guide/warehouses-considerations. Multi-cluster warehouses — docs.snowflake.com/en/user-guide/warehouses-multicluster. Resource monitors — docs.snowflake.com/en/user-guide/resource-monitors.
+
+
+      
+Is the warehouse waiting or running?
+-- Needs a role that can read the SNOWFLAKE database.
+-- Account Usage can be up to 45 minutes behind; for a live incident, also check Snowsight.
+SELECT DATE_TRUNC('hour', start_time) AS hour,
+       COUNT(*) AS queries,
+       ROUND(APPROX_PERCENTILE(queued_overload_time, 0.95) / 1000, 1) AS p95_wait_busy_s,
+       ROUND(APPROX_PERCENTILE(queued_provisioning_time, 0.95) / 1000, 1) AS p95_wait_start_s,
+       ROUND(APPROX_PERCENTILE(execution_time, 0.95) / 1000, 1) AS p95_run_s
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE warehouse_name = 'BI_WH'
+  AND start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+GROUP BY 1
+ORDER BY 1;
+One row per hour. If p95_wait_busy_s jumps at 09:00 while p95_run_s stays flat, queries are waiting for capacity: consider more clusters or moving other work away. If p95_wait_start_s is high after quiet periods, the warehouse is starting up. If p95_run_s grows, look at the queries themselves. Percentiles of the parts do not add up exactly to the total.
+
+
+      
+Apply it
+Plan a one-week check for the dashboard warehouse. Which numbers would you track to decide between a bigger size, more clusters and a different auto-suspend setting?
+
+Worked reasoning
