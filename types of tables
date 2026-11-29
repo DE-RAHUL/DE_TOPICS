@@ -1,0 +1,48 @@
+Workplace scenario
+Your team keeps raw files in permanent tables, builds dozens of scratch tables during each nightly run, and shares a customer view with a partner. Storage costs are rising, and the partner view is slower than expected. You need to pick the right table and view types for each job.
+
+
+      
+How it works
+1. Permanent tables. This is the default table type. It stays until you drop it, has Time Travel (up to 1 day on Standard Edition, up to 90 days on Enterprise and higher) and then 7 days of Fail-safe. Use it for data you must be able to recover.
+
+2. Transient tables. A transient table also stays until you drop it, but Time Travel is only 0 or 1 day and there is no Fail-safe. That lowers storage cost, but data cannot be recovered after Time Travel ends. Use it for data you can rebuild, such as staging or intermediate tables. Every table created in a transient schema or database is transient.
+
+3. Temporary tables. A temporary table exists only in the session that created it and disappears when the session ends. It has no Fail-safe. Use it for scratch work inside one session or procedure. A temporary table can have the same name as a normal table in the same schema, and in that session the temporary one wins, which can surprise you.
+
+4. Regular views. A regular view is a saved query. Its results are calculated every time you query it and are not stored. Use it to simplify queries and hide complexity.
+
+5. Secure views. A secure view hides its definition from anyone who does not own it, and Snowflake skips some optimizations so the hidden data cannot be exposed. That makes secure views slower than regular views. Use them when the purpose is data privacy, and for sharing data with other accounts, not just to tidy up queries.
+
+6. Materialized views. A materialized view stores pre-computed results and a background service keeps them up to date, so queries can be much faster. They cost storage and credits for that maintenance, need Enterprise Edition, and can query only one table: no joins, window functions or many other features. Queries always return current data.
+
+7. When a materialized view pays off. Use one when results are small compared with the table, the query is expensive, the base table changes rarely and the results are queried much more often than they change. If the data changes often or the view is rarely used, a regular view is usually better.
+
+8. External, dynamic and Iceberg tables. Snowflake also has external tables (read-only, files stay in cloud storage), dynamic tables (kept up to date from a query) and Apache Iceberg tables (open format). Each has its own lesson in this path.
+
+9. Exam traps. Transient and temporary tables have no Fail-safe. Temporary tables disappear when the session ends. Materialized views need Enterprise Edition and cannot use joins. Shares accept only secure views by default.
+
+10. Remember in one line. Need recovery: permanent. Can rebuild: transient. Only this session: temporary.
+
+11. Key terms. Permanent table, transient table, temporary table, Fail-safe, regular view, secure view, materialized view.
+
+12. Further reading (Snowflake docs): Working with temporary and transient tables — docs.snowflake.com/en/user-guide/tables-temp-transient. Secure views — docs.snowflake.com/en/user-guide/views-secure. Materialized views — docs.snowflake.com/en/user-guide/views-materialized.
+
+13. Practice scenarios on Cloudyard: Regular view vs materialized view — cloudyard.in/2023/01/snowflake-regular-view-vs-materialized-view/. Secure views and the SIMULATED_DATA_SHARING_CONSUMER parameter — cloudyard.in/2022/03/secure-views-simulated_data_sharing_consumer-parameter/.
+
+
+      
+Create each table type and compare them
+-- Permanent: recoverable, has Fail-safe
+CREATE TABLE sales_history (id NUMBER, amount NUMBER);
+
+-- Transient: cheaper to keep, no Fail-safe
+CREATE TRANSIENT TABLE stg_sales (id NUMBER, amount NUMBER)
+  DATA_RETENTION_TIME_IN_DAYS = 0;
+
+-- Temporary: gone when this session ends
+CREATE TEMPORARY TABLE tmp_sales (id NUMBER, amount NUMBER);
+
+-- Check the kind and retention of each
+SHOW TABLES LIKE '%SALES%';
+SHOW TABLES lists the three tables. The kind column shows TABLE, TRANSIENT or TEMPORARY, and retention_time shows the Time Travel days. If you open a new session, tmp_sales is no longer there.
