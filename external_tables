@@ -1,0 +1,57 @@
+Workplace scenario
+A data lake team keeps years of Parquet files in cloud storage and does not want them loaded into Snowflake. The legal team stores thousands of PDF contracts in a stage and wants to track and process them. You need the right objects for both.
+
+
+      
+How it works
+1. External tables. An external table lets you query files in an external stage as if they were a table, without loading them. External tables are read-only: you can query and join them and build views on them, but you cannot run INSERT, UPDATE or DELETE.
+
+2. How external tables look. Every external table has a VALUE column (a VARIANT holding each row) and metadata columns such as METADATA$FILENAME and METADATA$FILE_ROW_NUMBER. You can add virtual columns that extract known fields.
+
+3. Keeping external tables current. With AUTO_REFRESH, cloud event notifications update the list of files automatically. Otherwise run ALTER EXTERNAL TABLE ... REFRESH, or new files will be missing. Partitioning on path values such as date is strongly recommended for speed.
+
+4. External tables vs Iceberg. External tables are usually slower than normal tables. For Parquet data that you want to query and change in an open format, Iceberg tables are often the better choice.
+
+5. Directory tables. A directory table is built into a stage, not a separate object. It stores a list of the stage's files with metadata such as path, size and last-modified time, and can be queried with SELECT * FROM DIRECTORY(@stage). Enable it with DIRECTORY = (ENABLE = TRUE).
+
+6. Refreshing directory tables. Refresh manually with ALTER STAGE ... REFRESH, or automatically through event notifications. Automatic refreshes are billed like Snowpipe.
+
+7. Unstructured data. Files such as PDFs and images stay in a stage. You process them with functions, for example Cortex AI document functions or Snowpark code, and use the directory table to track which files exist. For internal stages, choose server-side encryption (SNOWFLAKE_SSE) if you need pre-signed URLs to share files.
+
+8. Exam traps. External tables cannot be updated. A directory table has no privileges of its own; access comes from the stage. Without a refresh, new files are invisible to both external tables and directory tables.
+
+9. Remember in one line. External tables query files in place; directory tables list files; neither copies the data into Snowflake.
+
+10. Key terms. External table, VALUE column, METADATA$FILENAME, AUTO_REFRESH, partition, directory table, unstructured data, SNOWFLAKE_SSE.
+
+11. Further reading (Snowflake docs): External tables — docs.snowflake.com/en/user-guide/tables-external-intro. Directory tables — docs.snowflake.com/en/user-guide/data-load-dirtables. CREATE STAGE (encryption, directory) — docs.snowflake.com/en/sql-reference/sql/create-stage.
+
+12. Practice scenarios on Cloudyard: FL_FILTER_PAGES — process only the PDF pages you need — cloudyard.in/2026/11/fl_filter_pages-in-snowflake-stop-paying-ai-to-read-pages-you-dont-need/. PARSE_DOC with Snowpark — cloudyard.in/2025/01/snowflake-parse_doc-meets-snowpark-power/.
+
+
+      
+List files in a stage and query files in place
+-- A stage for contracts with a directory table
+CREATE STAGE contracts_stage
+  DIRECTORY = (ENABLE = TRUE)
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+
+ALTER STAGE contracts_stage REFRESH;
+SELECT relative_path, size, last_modified
+FROM DIRECTORY(@contracts_stage);
+
+-- An external table over Parquet files in an external stage
+CREATE EXTERNAL TABLE ext_events
+  LOCATION = @lake_stage/events/
+  FILE_FORMAT = (TYPE = PARQUET)
+  AUTO_REFRESH = FALSE;
+
+SELECT METADATA$FILENAME, value:event_type::VARCHAR
+FROM ext_events
+LIMIT 10;
+The directory query lists each contract file with its path, size and last-modified time. The external table query reads the Parquet files directly and shows which file each row came from. Nothing is loaded into Snowflake storage.
+
+
+      
+Apply it
+New Parquet files arrived in the lake yesterday, but the external table still shows only older data. What is the most likely cause, and what are two fixes?
