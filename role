@@ -1,0 +1,45 @@
+Workplace scenario
+After moving to a new Snowflake account, an ETL service can log in but cannot read its target table. On another day, one of its queries read a development table instead of production. You need a clear way to find the cause without giving the service more access than it needs.
+
+
+      
+How it works
+1. Three separate questions. Can the service connect at all (correct account identifier and a working sign-in method)? Once connected, which user, role, warehouse, database and schema is the session using? Does that role have the privileges it needs? Answer them in that order.
+
+2. How access works. Privileges on objects are granted to roles, and roles are granted to users. Roles can be granted to other roles, forming a hierarchy in which higher roles inherit the privileges of lower ones. Access is denied unless a grant allows it.
+
+3. Primary and secondary roles. A session has exactly one primary role, which owns anything you create. Secondary roles can add their privileges for other actions, such as reading tables in another database.
+
+4. System roles. ACCOUNTADMIN is the most powerful role and should be given to very few people. SECURITYADMIN manages grants, users and roles; USERADMIN creates users and roles; SYSADMIN creates warehouses and databases; PUBLIC is granted to everyone. Applications should use their own custom roles, never ACCOUNTADMIN.
+
+5. The object access path. To read a table, a role needs USAGE on the database, USAGE on the schema and SELECT on the table. If any is missing, Snowflake usually reports that the object does not exist or is not authorized.
+
+6. Session context and names. A table name without a database and schema is looked up in the session's current database and schema. If the session points at DEV, an unqualified name reads or writes DEV. Use full names such as PROD.SALES.ORDERS in production jobs.
+
+7. Service accounts. Give each service its own user and role with only the privileges it needs. Use an approved sign-in method for services, such as key-pair authentication, and never write passwords or keys to logs.
+
+8. Ownership and managed access. Every object has one owning role, and in a normal schema the owner can grant access to others; this is discretionary access control. In a managed access schema, only the schema owner or a role with MANAGE GRANTS can grant privileges, which centralizes control.
+
+9. Database roles and functional roles. Database roles are scoped to one database and are granted to account roles; data providers also use them to share subsets of data. A common design puts object privileges in access roles, grants those to functional roles that match jobs, and grants functional roles up to SYSADMIN.
+
+10. Exam traps. SELECT on a table is not enough without USAGE on its database and schema. Do not use ACCOUNTADMIN for applications or daily work. Only the primary role can create objects; secondary roles add privileges for other actions.
+
+11. Remember in one line. Privileges go to roles, roles go to users; give each service its own role with the least privilege it needs.
+
+12. Key terms. Account identifier, role, role hierarchy, primary role, secondary role, privilege, USAGE, fully qualified name.
+
+13. Further reading (Snowflake docs): Overview of access control — docs.snowflake.com/en/user-guide/security-access-control-overview.
+
+
+      
+Check the session and the role's grants
+-- Run with the failing service's connection.
+SELECT CURRENT_ACCOUNT() AS account_locator,
+       CURRENT_USER() AS session_user,
+       CURRENT_ROLE() AS primary_role,
+       CURRENT_WAREHOUSE() AS warehouse_name,
+       CURRENT_DATABASE() AS database_name,
+       CURRENT_SCHEMA() AS schema_name;
+
+-- Then list what that role is allowed to do.
+SHOW GRANTS TO ROLE etl_service_role;
