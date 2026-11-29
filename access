@@ -1,0 +1,55 @@
+Workplace scenario
+An external partner should see only its own territory's orders, with customer email addresses hidden. Separately, an operator accidentally deleted rows from a customer table this morning. You need the right Snowflake feature for each problem.
+
+
+      
+How it works
+1. Grants come first. To read a table, a role needs USAGE on its database and schema and SELECT on the table. Grants decide whether a role can use an object at all. Policies then decide which rows and values it sees.
+
+2. Masking policies (columns). A masking policy decides at query time whether a role sees a column's real value or a masked value. The stored data does not change, and the policy applies in every tool. One policy can protect many columns of the same data type. It needs Enterprise Edition or higher.
+
+3. Row access policies (rows). A row access policy decides which rows a role can see. Its expression returns TRUE for rows that should be visible. For rules like role-to-region, it can look up a mapping table. If a table has both kinds of policy, the row access policy is applied first. It needs Enterprise Edition or higher.
+
+4. Test with real roles. Query as an allowed role, a denied role and a role with no mapping, using the same tools your users use. Check both which rows appear and how sensitive columns look.
+
+5. Secure Data Sharing. A share gives another Snowflake account read access to selected objects without copying the data. By default, a share accepts only secure views, not standard views. SHOW GRANTS TO SHARE lists exactly what the partner can see.
+
+6. Time Travel. Time Travel lets you query data as it was in the past with AT or BEFORE, using a timestamp, an offset or a query ID. The default retention is 1 day; Enterprise Edition can extend it up to 90 days for permanent objects. UNDROP restores dropped tables, schemas and databases, but not rows deleted from a table.
+
+7. Fail-safe. After Time Travel ends, Fail-safe keeps data for 7 more days, but only Snowflake Support can recover from it, which can take hours or days. Treat it as a last resort, not part of normal recovery.
+
+8. Recovery pattern. Find the bad statement's query ID, read the table as it was just before it, and restore only the missing or damaged rows through a staging table. This keeps valid changes made after the mistake.
+
+9. Exam traps. Masking changes values, row access policies remove rows, and the row access policy is applied first. UNDROP restores dropped objects, not deleted rows. Only Snowflake Support can recover data from Fail-safe.
+
+10. Remember in one line. Grants decide access, policies decide what is visible, Time Travel undoes mistakes.
+
+11. Key terms. Grant, masking policy, row access policy, mapping table, secure view, share, Time Travel, UNDROP, Fail-safe.
+
+12. Further reading (Snowflake docs): Row access policies — docs.snowflake.com/en/user-guide/security-row-intro. Column-level security — docs.snowflake.com/en/user-guide/security-column-intro. Time Travel — docs.snowflake.com/en/user-guide/data-time-travel. Fail-safe — docs.snowflake.com/en/user-guide/data-failsafe.
+
+
+      
+Put back only the rows a bad DELETE removed
+-- Replace <delete_query_id> with the query ID of the bad DELETE.
+-- 1. Find rows that existed just before the DELETE but are missing now
+CREATE TEMPORARY TABLE recovered_customers AS
+SELECT b.*
+FROM customers BEFORE (STATEMENT => '<delete_query_id>') b
+LEFT JOIN customers c
+  ON c.customer_id = b.customer_id
+WHERE c.customer_id IS NULL;
+
+-- 2. Check the count before restoring
+SELECT COUNT(*) FROM recovered_customers;
+
+-- 3. Restore only those rows
+INSERT INTO customers SELECT * FROM recovered_customers;
+Step 1 reads the table as it was just before the DELETE and keeps only customers whose ID no longer exists. Step 2 should match the number of rows the DELETE removed. Step 3 puts them back without touching rows that were changed after the mistake. This works only while the DELETE is still inside the Time Travel retention period.
+
+
+      
+Apply it
+Write three checks that prove the partner sees only its territory with emails masked, and one sentence describing how you would recover the deleted rows.
+
+Worked reasoning
