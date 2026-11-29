@@ -1,0 +1,58 @@
+Workplace scenario
+Your data scientists write Python, and a cleanup job needs loops and several SQL statements. Today they pull data to laptops, process it and upload it back, which is slow and risky. You want the code to run inside Snowflake, next to the data.
+
+
+      
+How it works
+1. Snowpark. Snowpark is a set of libraries for Python, Java and Scala. You write DataFrame code, and Snowpark turns it into SQL that runs inside Snowflake, so the data does not leave Snowflake.
+
+2. Lazy execution. Snowpark DataFrame steps are not run straight away. Nothing executes until you call an action such as collect() or save the result, so Snowflake can run the whole chain as efficient SQL.
+
+3. UDFs. A user-defined function (UDF) calculates and returns a value, and you use it inside a SQL expression, such as SELECT clean_phone(phone) FROM customers. UDFs can only run queries, not DDL or DML. UDFs can be written in SQL, Python, Java, JavaScript or Scala.
+
+4. Stored procedures. A stored procedure is run with CALL. It is for jobs with several steps: it can run DDL and DML, loop and branch. Returning a value is optional. Procedures can be written in Python, Java, JavaScript, Scala or Snowflake Scripting.
+
+5. Owner's rights and caller's rights. By default a procedure runs with owner's rights, using the owner's privileges, so you can let people run a specific job without giving them direct access to the tables. A caller's rights procedure (EXECUTE AS CALLER) runs with the privileges of whoever calls it.
+
+6. Scheduling. To run a stored procedure regularly, call it from a task.
+
+7. Memory-heavy code. For Snowpark code that needs a lot of memory, such as training a model, use a Snowpark-optimized warehouse (WAREHOUSE_TYPE = 'SNOWPARK-OPTIMIZED'), which by default has 16 times the memory of a standard warehouse.
+
+8. Which to choose. Need a value per row inside a query: UDF. Need a multi-step job that changes data: stored procedure. Need DataFrame-style data work in Python: Snowpark.
+
+9. Exam traps. A UDF cannot run DDL or DML; a stored procedure can. Procedures run with owner's rights by default; use EXECUTE AS CALLER for caller's rights. Snowpark DataFrames run nothing until an action such as collect().
+
+10. Remember in one line. Per row: UDF. Multi-step job: procedure. Python data work inside Snowflake: Snowpark.
+
+11. Key terms. Snowpark, DataFrame, lazy execution, UDF, UDTF, stored procedure, owner's rights, caller's rights, Snowpark-optimized warehouse.
+
+12. Further reading (Snowflake docs): Snowpark — docs.snowflake.com/en/developer-guide/snowpark/index. Stored procedures vs UDFs — docs.snowflake.com/en/developer-guide/stored-procedures-vs-udfs. Caller's and owner's rights — docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights.
+
+13. Practice scenarios on Cloudyard: Building an ETL pipeline with Snowpark — cloudyard.in/2024/12/building-etl-pipeline-with-snowpark/. Parallel jobs with Snowpark — cloudyard.in/2025/10/parallel-jobs-with-snowpark-collect_nowait-async_job/. More in the Snowpark category — cloudyard.in/category/snowflakecloud/snowpark/.
+
+
+      
+A UDF for each row, a procedure for a job
+-- UDF: returns a value you can use in any query
+CREATE OR REPLACE FUNCTION clean_phone(p VARCHAR)
+  RETURNS VARCHAR
+  AS $$ REGEXP_REPLACE(p, '[^0-9]', '') $$;
+
+SELECT customer_id, clean_phone(phone) AS phone_digits
+FROM customers;
+
+-- Stored procedure: runs a multi-step job
+CREATE OR REPLACE PROCEDURE purge_old_orders(days NUMBER)
+  RETURNS VARCHAR
+  LANGUAGE SQL
+AS
+$$
+BEGIN
+  DELETE FROM orders
+  WHERE order_date < DATEADD('day', -1 * :days, CURRENT_DATE());
+  RETURN 'Deleted ' || SQLROWCOUNT || ' rows';
+END;
+$$;
+
+CALL purge_old_orders(365);
+The UDF returns each customer's phone number with only digits, inside a normal SELECT. The procedure deletes orders older than 365 days and returns a message such as 'Deleted 1200 rows'. Because the procedure runs with owner's rights by default, a support role can be allowed to CALL it without having DELETE on the ORDERS table.
