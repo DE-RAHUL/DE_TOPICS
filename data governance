@@ -1,0 +1,52 @@
+Workplace scenario
+Your company has hundreds of tables with personal data, a new regulator asks who uses which columns, and leadership wants to know about risky account settings before auditors do. You need governance features that scale beyond one policy per column.
+
+
+      
+How it works
+1. Object tagging. A tag is a schema-level object you attach to other objects as a key and value, for example PII = 'email'. Tags set on a higher object are inherited by lower ones, such as a table's tag by its columns. TAG_REFERENCES shows where tags are applied.
+
+2. Tag-based masking. Attach a masking policy to a tag, then tag columns. Every column with that tag and a matching data type is masked automatically, so new sensitive columns are protected as soon as they are tagged. This needs Enterprise Edition.
+
+3. Privacy policies. An aggregation policy forces queries to return only groups of at least a minimum size, so analysts see totals, not individuals. A projection policy stops a column from being shown in results while still allowing it in filters or joins. Both need Enterprise Edition.
+
+4. Trust Center. Trust Center checks your account against security recommendations, such as the CIS Benchmarks, using scanner packages. It reports violations (settings that need fixing) and detections (one-time events such as sign-ins from unusual IPs). Security Essentials is always on; other packages must be enabled.
+
+5. Encryption and keys. All data is encrypted by default using a hierarchy of keys that Snowflake rotates automatically when they are more than 30 days old. Enterprise Edition can also re-encrypt data yearly with periodic rekeying. Business Critical adds Tri-Secret Secure, which combines a Snowflake key with a key you manage in your cloud provider.
+
+6. Alerts and notifications. An alert runs a condition on a schedule and, if it is true, takes an action such as sending an email or inserting a row. New alerts are suspended until you run ALTER ALERT ... RESUME. Notifications can go to email, cloud queues or webhooks through notification integrations.
+
+7. Lineage, access history and logging. Data lineage in Snowsight shows upstream and downstream objects and columns (Enterprise Edition). Logging and tracing collect messages and trace events from UDFs and procedures into an event table that you query with SQL.
+
+8. Exam traps. Masking hides values; row access policies hide rows; aggregation policies force grouping; projection policies hide a column from output. Tags work on all editions, but tag-based masking needs Enterprise. An alert does nothing until it is resumed.
+
+9. Remember in one line. Tag once, protect everywhere; let Trust Center find weak settings; let alerts tell you when data or usage crosses a line.
+
+10. Key terms. Tag, tag inheritance, tag-based masking, aggregation policy, projection policy, Trust Center, scanner, key rotation, periodic rekeying, Tri-Secret Secure, alert, notification integration, lineage, event table.
+
+11. Further reading (Snowflake docs): Object tagging — docs.snowflake.com/en/user-guide/object-tagging/introduction. Aggregation policies — docs.snowflake.com/en/user-guide/aggregation-policies. Trust Center — docs.snowflake.com/en/user-guide/trust-center/overview. Encryption key management — docs.snowflake.com/en/user-guide/security-encryption-manage. Alerts — docs.snowflake.com/en/user-guide/alerts. Lineage — docs.snowflake.com/en/user-guide/ui-snowsight-lineage.
+
+12. Practice scenarios on Cloudyard: When a column changes, what breaks — lineage with DMF and Cortex — cloudyard.in/2026/09/when-a-column-changes-what-breaks-snowflake-dmf-lineage-cortex-ai/. Automated warehouse monitoring and email alerts — cloudyard.in/2024/04/keeping-an-eye-on-your-snowflake-warehouse-automated-monitoring-and-email-alerts/.
+
+
+      
+Mask every column tagged as PII, then alert on misuse
+-- 1. A tag and a masking policy attached to it
+CREATE TAG pii;
+CREATE MASKING POLICY mask_pii AS (val STRING) RETURNS STRING ->
+  CASE WHEN CURRENT_ROLE() IN ('PII_READER') THEN val ELSE '***MASKED***' END;
+ALTER TAG pii SET MASKING POLICY mask_pii;
+
+-- 2. Tag columns; they are masked automatically
+ALTER TABLE customers MODIFY COLUMN email SET TAG pii = 'email';
+
+-- 3. An alert that records large exports every hour
+CREATE ALERT big_export_alert
+  WAREHOUSE = admin_wh
+  SCHEDULE = '60 MINUTE'
+  IF (EXISTS (SELECT 1 FROM export_log
+              WHERE rows_exported > 1000000
+                AND export_time > DATEADD('hour', -1, CURRENT_TIMESTAMP())))
+  THEN INSERT INTO security_events VALUES (CURRENT_TIMESTAMP(), 'Large export');
+ALTER ALERT big_export_alert RESUME;
+Any role other than PII_READER now sees ***MASKED*** in the email column, and any new string column tagged pii is masked the same way. The alert checks every hour and writes a security event when a large export appears. Without the RESUME statement, the alert would never run.
