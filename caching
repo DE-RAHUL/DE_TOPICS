@@ -1,0 +1,56 @@
+Snowflake caching: result, metadata and warehouse cache
+Domain 4 · 21% of exam — Know the three caches, when each one is used, and how they affect speed, cost and testing.
+
+Workplace scenario
+A dashboard query returns in 0.1 seconds in the morning but takes 40 seconds after lunch, with no data change in between. A teammate says the warehouse must be broken. You need to explain how Snowflake's caches work.
+
+
+      
+How it works
+1. Result cache. When a query is run again with exactly the same text and the data has not changed, Snowflake can return the stored result instead of running it. Results are kept for 24 hours, and each reuse resets the 24 hours, up to 31 days. It is on by default and controlled with USE_CACHED_RESULT.
+
+2. Result cache conditions. The query text must match exactly, the query must not use functions such as RANDOM or UUID_STRING, the underlying data must be unchanged, and the role must have the needed privileges on the tables. Even then, reuse is not guaranteed.
+
+3. Metadata cache. The cloud services layer keeps metadata for every micro-partition, such as row counts and minimum and maximum values. Some simple queries, such as SELECT COUNT(*) on a whole table, can be answered from this metadata, and Query Profile then shows a metadata-based result.
+
+4. Warehouse cache. A running warehouse keeps table data it has read, so later queries on the same warehouse can read it faster. This cache is dropped when the warehouse suspends, and shrinking a warehouse drops the cache tied to the removed compute.
+
+5. Cache and auto-suspend. A very short auto-suspend saves credits but loses the warehouse cache more often. Snowflake suggests around 10 minutes or more for BI and query warehouses, and about 5 minutes for development and data science.
+
+6. Seeing cache use. Query Profile shows the percentage of data scanned from cache, and QUERY_HISTORY has a PERCENTAGE_SCANNED_FROM_CACHE column.
+
+7. Testing fairly. When you test performance, turn off result reuse with ALTER SESSION SET USE_CACHED_RESULT = FALSE, or you may measure the cache instead of your change.
+
+8. Exam traps. The result cache lives in cloud services and is shared across users with the right privileges; the warehouse cache belongs to one warehouse. Changing the data invalidates reuse. Suspending a warehouse clears its warehouse cache, not the result cache.
+
+9. Remember in one line. Same query and same data: result cache. Simple counts: metadata. Recently read data on a running warehouse: warehouse cache.
+
+10. Key terms. Result cache, persisted query results, USE_CACHED_RESULT, metadata cache, warehouse cache, percentage scanned from cache, RESULT_SCAN.
+
+11. Further reading (Snowflake docs): Using persisted query results — docs.snowflake.com/en/user-guide/querying-persisted-results. Optimizing the warehouse cache — docs.snowflake.com/en/user-guide/performance-query-warehouse-cache.
+
+
+      
+Watch the cache work
+-- Run twice: the second run usually comes from the result cache
+SELECT region, SUM(amount) FROM orders GROUP BY region;
+SELECT region, SUM(amount) FROM orders GROUP BY region;
+
+-- Turn result reuse off for a fair performance test
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+SELECT region, SUM(amount) FROM orders GROUP BY region;
+
+-- How much did recent queries read from the warehouse cache?
+SELECT query_id, warehouse_name, percentage_scanned_from_cache
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+ORDER BY start_time DESC
+LIMIT 20;
+The second identical query normally returns almost instantly. With USE_CACHED_RESULT off, the query really runs, and if the warehouse is still running it may read part of the data from the warehouse cache. The history query shows the share of data each query read from cache (Account Usage can be up to 45 minutes behind).
+
+
+      
+Apply it
+Explain the scenario: why was the dashboard query 0.1 seconds in the morning and 40 seconds after lunch, with no data change?
+
+Worked reasoning
