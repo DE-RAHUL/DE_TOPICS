@@ -1,0 +1,43 @@
+Workplace scenario
+A 6 TB events table is queried by date range, by customer ID lookups and by occasional huge ad-hoc scans. Date-range reports have become slow, ID lookups take too long, and one analyst's monthly scan holds up the warehouse. Each problem needs a different tool.
+
+
+      
+How it works
+1. Micro-partitions. Snowflake stores every table as micro-partitions and keeps metadata for each one, such as the minimum and maximum value of every column. When a query filters on a column, Snowflake skips partitions that cannot match. This is called pruning.
+
+2. Clustering. Data is naturally ordered by the way it was loaded. If queries filter on a column that is scattered across many partitions, pruning works poorly. A clustering key tells Snowflake to keep rows with similar values together, so more partitions can be skipped.
+
+3. When to use a clustering key. Consider one when the table is very large (typically multiple terabytes), queries are selective on the same few columns, and the table is queried often but changed rarely. Test with real queries first. Use at most 3 or 4 columns, put lower-cardinality columns first, and use an expression such as TO_DATE(event_time) instead of a very high-cardinality timestamp.
+
+4. Clustering cost. Once a key is set, Snowflake reclusters in the background and charges credits for it. Reclustering also adds storage, because replaced micro-partitions are kept for Time Travel and Fail-safe. Tables that change a lot cost more to keep clustered.
+
+5. Search optimization. The search optimization service speeds up selective lookups, such as equality and IN filters that return a few rows, LIKE and other substring searches, searches in semi-structured columns and some geospatial filters. It builds and maintains a search access path in the background, which costs storage and compute. It needs Enterprise Edition.
+
+6. Query acceleration. The query acceleration service offloads parts of eligible large queries, such as big scans with selective filters or aggregations, to serverless compute. It targets outlier queries that use far more resources than usual. You enable it on a warehouse, and QUERY_ACCELERATION_MAX_SCALE_FACTOR caps the extra compute (default 8). It needs Enterprise Edition.
+
+7. Pick the right tool. Range filters on a large table: clustering. Needle-in-a-haystack lookups: search optimization. Occasional huge scans that slow a warehouse: query acceleration. Always measure before and after, and compare the extra credits with the time saved.
+
+8. Exam traps. Clustering keys cost credits to maintain, so use them only on large tables that are queried often and changed rarely. Search optimization and query acceleration need Enterprise Edition. A bigger warehouse does not fix poor pruning.
+
+9. Remember in one line. Ranges: clustering. Point lookups: search optimization. Outlier scans: query acceleration.
+
+10. Key terms. Micro-partition, pruning, clustering key, clustering depth, search optimization, query acceleration, scale factor.
+
+11. Further reading (Snowflake docs): Clustering keys — docs.snowflake.com/en/user-guide/tables-clustering-keys. Search optimization service — docs.snowflake.com/en/user-guide/search-optimization-service. Query acceleration service — docs.snowflake.com/en/user-guide/query-acceleration-service.
+
+12. Practice scenario on Cloudyard: Evaluating Query Acceleration Service before you enable — cloudyard.in/2026/01/evaluating-query-acceleration-service-before-you-enable/.
+
+
+      
+Check clustering and query acceleration before paying for them
+-- How well is the table clustered on the date you filter by?
+SELECT SYSTEM$CLUSTERING_INFORMATION('events', '(TO_DATE(event_time))');
+
+-- Would query acceleration have helped a slow query?
+SELECT SYSTEM$ESTIMATE_QUERY_ACCELERATION('<query_id>');
+
+-- If the evidence supports it:
+ALTER TABLE events CLUSTER BY (TO_DATE(event_time));
+ALTER TABLE events ADD SEARCH OPTIMIZATION;
+The first function returns JSON including the average clustering depth; a high depth means rows for the same date are spread across many partitions. The second function says whether a past query was eligible for acceleration and estimates its run time at different scale factors, or gives a reason it is not eligible. Only add clustering or search optimization once the numbers show a real gain.
