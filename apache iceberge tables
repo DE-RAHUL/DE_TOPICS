@@ -1,0 +1,47 @@
+Workplace scenario
+Your company already has a data lake in cloud storage used by Spark. Leadership wants Snowflake to query and update that data without copying it, and wants other engines to keep reading it. Apache Iceberg tables are designed for exactly this.
+
+
+      
+How it works
+1. What an Iceberg table is. Apache Iceberg is an open table format. Snowflake's Iceberg tables store data as Parquet files plus Iceberg metadata, while still giving you normal Snowflake SQL and performance.
+
+2. Where the files live. You can let Snowflake manage the storage, so Snowflake keeps the files and bills you for storage. Or you can use an external volume, which points to your own S3, Google Cloud Storage or Azure location; then your cloud provider bills the storage, and you are responsible for protecting and recovering those files.
+
+3. External volume. An external volume is an account-level object that stores the identity Snowflake uses to reach your cloud storage. You create it once and refer to it when creating Iceberg tables.
+
+4. Snowflake as the catalog. When Snowflake is the Iceberg catalog, Snowflake manages the table's metadata and you get full read and write support, plus maintenance such as compaction.
+
+5. An external catalog. A catalog integration connects Snowflake to a catalog managed elsewhere, such as AWS Glue, an Iceberg REST catalog or Snowflake Open Catalog. Platform support is more limited, and some writes have restrictions. You can convert such tables to Snowflake-managed later.
+
+6. Other engines. External engines can read Snowflake-managed Iceberg tables through the Snowflake Horizon Catalog's Iceberg REST API, and Snowflake-managed tables can sync to Snowflake Open Catalog for third-party engines.
+
+7. Billing. Snowflake bills for warehouse compute and cloud services, and for storage only when Snowflake manages it. Storage in your own external volume is billed by your cloud provider.
+
+8. Exam traps. With an external volume, your cloud provider bills storage and you handle protection and recovery. Iceberg tables managed by an external catalog have more limited support than Snowflake-managed ones. Snowflake Iceberg tables store data as Parquet.
+
+9. Remember in one line. Iceberg is the open format other engines can share; Snowflake as the catalog gives the fullest support.
+
+10. Key terms. Apache Iceberg, Parquet, external volume, catalog, catalog integration, Snowflake Open Catalog, Horizon Catalog.
+
+11. Further reading (Snowflake docs): Apache Iceberg tables — docs.snowflake.com/en/user-guide/tables-iceberg.
+
+12. Practice scenario on Cloudyard: Reading Snowflake-managed Iceberg tables from PyIceberg through the Horizon REST Catalog — cloudyard.in/2026/10/horizon-rest-catalog-reading-snowflake-managed-iceberg-tables-from-pyiceberg/.
+
+
+      
+Create a Snowflake-managed Iceberg table on your own storage
+-- Assumes an administrator has created the external volume LAKE_VOLUME
+CREATE ICEBERG TABLE orders_iceberg (
+  order_id NUMBER,
+  customer_id NUMBER,
+  amount NUMBER(10,2),
+  order_date DATE
+)
+  CATALOG = 'SNOWFLAKE'
+  EXTERNAL_VOLUME = 'LAKE_VOLUME'
+  BASE_LOCATION = 'orders/';
+
+INSERT INTO orders_iceberg VALUES (1, 101, 25.00, '2026-11-21');
+SELECT * FROM orders_iceberg;
+Snowflake writes Parquet data files and Iceberg metadata under the orders/ folder in your cloud storage. You query and change the table with normal SQL, and other Iceberg-compatible engines can read the same files through a supported catalog.
