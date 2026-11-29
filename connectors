@@ -1,0 +1,55 @@
+Workplace scenario
+Your Java app, a Python service and a BI tool all need to reach Snowflake. Snowflake must read files from your S3 bucket without storing keys, call an external API, and run SQL scripts stored in GitHub. Each needs a different driver, connector or integration.
+
+
+      
+How it works
+1. Drivers. Drivers let applications talk to Snowflake: JDBC (Java and most BI tools), ODBC, the Snowflake Connector for Python, plus Go, .NET, Node.js and PHP PDO drivers. There is also a SQL API for running SQL over HTTPS.
+
+2. Connectors. Connectors move data between Snowflake and other platforms, such as the Snowflake Connector for Kafka (streaming into Snowflake) and the Snowflake Connector for Spark.
+
+3. Integrations are account objects. An integration stores how Snowflake connects to something outside it, so individual users and stages do not need secrets. Creating integrations needs ACCOUNTADMIN or the CREATE INTEGRATION privilege.
+
+4. Storage integrations. A storage integration stores a cloud identity, such as an AWS IAM role, and the storage locations it may use. Stages that reference it do not need access keys. STORAGE_ALLOWED_LOCATIONS limits which buckets and paths can be used.
+
+5. API integrations. An API integration stores connection details for an external HTTPS service. It is used for external functions behind a cloud API gateway, for Git repositories and for other services.
+
+6. Git integration. With an API integration of type git_https_api, you can create a Git repository object that clones a remote repository into Snowflake. You can then fetch updates, run SQL files with EXECUTE IMMEDIATE FROM, and import code into procedures and UDFs. It supports GitHub, GitLab, Bitbucket, Azure DevOps and AWS CodeCommit.
+
+7. Choosing. App code: a driver. Moving data from Kafka or Spark: a connector. Reading your cloud storage: a storage integration plus a stage. Calling an outside API or using Git: an API integration.
+
+8. Exam traps. A storage integration is created once by an administrator and reused by many stages; it is not a stage itself. Stages with integrations do not hold credentials. Snowflake CLI is a client tool, not a driver.
+
+9. Remember in one line. Drivers bring apps in, connectors move data, integrations let Snowflake reach out safely without secrets in every object.
+
+10. Key terms. Driver, JDBC, ODBC, Python connector, SQL API, Kafka connector, Spark connector, storage integration, API integration, Git repository.
+
+11. Further reading (Snowflake docs): Drivers — docs.snowflake.com/en/developer-guide/drivers. Storage integration for S3 — docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration. CREATE API INTEGRATION — docs.snowflake.com/en/sql-reference/sql/create-api-integration. Git integration — docs.snowflake.com/en/developer-guide/git/git-overview.
+
+12. Practice scenarios on Cloudyard: Snowflake Python Connector category — cloudyard.in/category/snowflakecloud/snowflake-python/. External functions with AWS Lambda — cloudyard.in/2024/12/integrating-snowflake-external-functions-with-aws-lambda/. Fetch live data with External Access — cloudyard.in/2025/10/fetch-live-data-in-snowflake-with-external-access/.
+
+
+      
+Read S3 files without storing keys
+-- 1. Administrator: one integration that holds the AWS role
+CREATE STORAGE INTEGRATION s3_lake_int
+  TYPE = EXTERNAL_STAGE
+  STORAGE_PROVIDER = 'S3'
+  ENABLED = TRUE
+  STORAGE_AWS_ROLE_ARN = 'arn:aws:iam::123456789012:role/snowflake-lake'
+  STORAGE_ALLOWED_LOCATIONS = ('s3://company-lake/raw/');
+
+-- 2. Engineers: stages that use it, with no keys
+CREATE STAGE raw_orders_stage
+  URL = 's3://company-lake/raw/orders/'
+  STORAGE_INTEGRATION = s3_lake_int;
+
+LIST @raw_orders_stage;
+LIST shows the files under raw/orders/ in the bucket. No access key appears in the stage. If someone tries a stage URL outside s3://company-lake/raw/, it is refused because it is not in STORAGE_ALLOWED_LOCATIONS. The AWS administrator must also trust the IAM user that DESC INTEGRATION shows.
+
+
+      
+Apply it
+Developers created ten external stages, each with an AWS access key typed into the stage definition. What is the risk, and what should they use instead?
+
+Worked reasoning
