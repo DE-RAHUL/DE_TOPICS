@@ -1,0 +1,46 @@
+Workplace scenario
+A developer sets a 2-hour statement timeout for their session, but an administrator set 1 hour for the whole account, and the warehouse has 30 minutes. A long query is cancelled after 30 minutes and everyone is confused. You need to explain the object hierarchy and how parameters are resolved.
+
+
+      
+How it works
+1. The container hierarchy. An organization contains accounts. An account contains account-level objects such as users, roles, warehouses, databases, shares, network policies and integrations. A database contains schemas. A schema contains schema-level objects such as tables, views, stages, file formats, sequences, pipes, streams, tasks, UDFs, stored procedures and ML models.
+
+2. Fully qualified names. Schema-level objects are named database.schema.object, such as SALES.PUBLIC.ORDERS. Account-level objects such as warehouses and roles are named directly.
+
+3. Sequences. A sequence is a schema-level object that generates unique numbers, often used as a column default with seq.NEXTVAL. Numbers are unique but not guaranteed to be gap-free.
+
+4. Three kinds of parameters. Account parameters can only be set for the whole account. Session parameters can be set for the account, a user or a session. Object parameters can be set for the account and on individual objects such as warehouses, databases, schemas and tables.
+
+5. Which setting wins. The most specific level wins. For session parameters: session overrides user, and user overrides account. For object parameters: a value set on the object overrides the account default, and table settings override schema and database settings.
+
+6. Viewing and setting parameters. Use SHOW PARAMETERS to see current values and where they come from, ALTER SESSION SET to change your session, ALTER USER for a user default and ALTER ACCOUNT for account-wide values.
+
+7. Context functions. Functions such as CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE() and CURRENT_SCHEMA() tell you the session context, which decides where unqualified names point.
+
+8. Exam traps. A sequence never promises no gaps. STATEMENT_TIMEOUT_IN_SECONDS can be set on both the session and the warehouse, and the lower value applies, which explains the 30-minute cancellation in the scenario. Account parameters cannot be overridden by a user or session.
+
+9. Remember in one line. Objects live inside containers; settings flow down from account to object or session, and the most specific setting wins.
+
+10. Key terms. Organization, account, database, schema, fully qualified name, sequence, account parameter, session parameter, object parameter.
+
+11. Further reading (Snowflake docs): Parameters — docs.snowflake.com/en/sql-reference/parameters. CREATE SEQUENCE — docs.snowflake.com/en/sql-reference/sql/create-sequence.
+
+
+      
+See where a parameter value comes from
+-- Session-level view of a parameter, including its source level
+SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN SESSION;
+
+-- The same parameter on a warehouse
+SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE etl_wh;
+
+-- A sequence used as a column default
+CREATE SEQUENCE order_seq START = 1 INCREMENT = 1;
+CREATE TABLE orders (order_id NUMBER DEFAULT order_seq.NEXTVAL, amount NUMBER);
+SHOW PARAMETERS returns the current value, the default and a level column showing where the value was set, such as ACCOUNT, USER, SESSION or WAREHOUSE. New rows in ORDERS get unique ORDER_ID values from the sequence, which may have gaps.
+
+
+      
+Apply it
+In the scenario, the account sets 1 hour, the session sets 2 hours, and the warehouse sets 30 minutes for STATEMENT_TIMEOUT_IN_SECONDS. Why was the query cancelled after 30 minutes, and how would you allow a 2-hour run?
