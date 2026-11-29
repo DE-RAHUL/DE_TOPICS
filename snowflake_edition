@@ -1,0 +1,54 @@
+Workplace scenario
+Your company is choosing a Snowflake edition and wants a clear view of what it will pay for. Finance wants to know which teams spend the most credits, and security wants private connectivity and customer-managed keys. You need to explain editions, accounts and the cost model in plain terms.
+
+
+      
+How it works
+1. Account structure. An organization can own several Snowflake accounts, for example for production and development or for different regions. Inside an account are databases, inside databases are schemas, and inside schemas are tables, views, stages and other objects. Warehouses, users and roles belong to the account.
+
+2. Standard Edition. The base edition includes virtual warehouses, resource monitors, Time Travel up to 1 day, Snowpark, Snowsight and data sharing.
+
+3. Enterprise Edition. Adds multi-cluster warehouses, Time Travel up to 90 days, materialized views, search optimization, query acceleration, and column-level and row-level security with masking and row access policies.
+
+4. Business Critical Edition. Adds customer-managed keys through Tri-Secret Secure, private connectivity such as AWS PrivateLink, Azure Private Link and Google Cloud Private Service Connect, support for regulated data such as PHI and PCI DSS, and account failover and failback.
+
+5. Virtual Private Snowflake (VPS). Includes everything in Business Critical in a fully isolated environment that shares no hardware with other accounts.
+
+6. Where costs come from. Total cost is compute plus storage plus data transfer. Compute is credits used by warehouses (billed per second, with a 60-second minimum each start), serverless features such as Snowpipe and search optimization, and cloud services. Cloud services are charged only when their daily use is more than 10% of daily warehouse use.
+
+7. Storage and transfer. Storage is a flat rate per terabyte per month, based on the average data stored each day. Loading data in is free; moving data out to another region or cloud costs per terabyte.
+
+8. Controlling cost. Right-size and auto-suspend warehouses, give workloads their own warehouses so you can see who spends what, use resource monitors to cap warehouse credits, and use budgets for serverless features, which resource monitors do not cover. Review WAREHOUSE_METERING_HISTORY regularly.
+
+9. Credits per hour. On the standard credit table an X-Small warehouse uses 1 credit per hour and each size step doubles it; multiply by the number of clusters running. Gen2 and Snowpark-optimized warehouses have their own rates in Snowflake's service consumption table.
+
+10. Cost per query. QUERY_ATTRIBUTION_HISTORY in ACCOUNT_USAGE estimates the compute credits each query used, excluding idle warehouse time, so you can see which users, query tags or workloads cost the most. It can be up to 8 hours behind and leaves out very short queries.
+
+11. Exam traps. Cloud services are billed only above 10% of daily warehouse use. Resource monitors cover warehouses, not serverless features; use budgets for those. Loading data in is free; moving data out to another region or cloud is charged.
+
+12. Remember in one line. Bill = compute + storage + data transfer; check the biggest warehouses and the most expensive queries first.
+
+13. Key terms. Organization, account, edition, credit, serverless compute, cloud services adjustment, resource monitor, budget.
+
+14. Further reading (Snowflake docs): Snowflake editions — docs.snowflake.com/en/user-guide/intro-editions. Understanding overall cost — docs.snowflake.com/en/user-guide/cost-understanding-overall. Resource monitors — docs.snowflake.com/en/user-guide/resource-monitors.
+
+15. Practice scenarios on Cloudyard: Configure a resource monitor — cloudyard.in/2022/02/snowflake-configure-resource-monitor/. Cost monitoring with AWS CloudWatch — cloudyard.in/2025/02/snowflake-cost-monitoring-with-aws-cloudwatch-external-functions/.
+
+
+      
+Which warehouses use the most credits?
+-- Needs a role that can read the SNOWFLAKE database.
+-- Metering data can be up to 3 hours behind.
+SELECT warehouse_name,
+       ROUND(SUM(credits_used_compute), 1) AS compute_credits,
+       ROUND(SUM(credits_used_cloud_services), 1) AS cloud_services_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
+GROUP BY warehouse_name
+ORDER BY compute_credits DESC;
+One row per warehouse for the last 30 days, sorted by compute credits. The top few warehouses usually explain most of the bill, so start there: check their size, auto-suspend setting and what runs on them. Cloud services credits shown here may be higher than what is billed, because of the 10% daily adjustment.
+
+
+      
+Apply it
+Your company needs masking policies, 30-day Time Travel and private connectivity to AWS. Which edition is the minimum, and why?
