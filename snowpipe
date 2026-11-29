@@ -1,0 +1,59 @@
+Continuous loading with Snowpipe, and unloading data
+Domain 3 · 18% of exam — Load files automatically as they arrive with Snowpipe, and export data to files with COPY INTO a location.
+
+Workplace scenario
+A web app drops small JSON files into cloud storage every few minutes, and the business wants them queryable within minutes, not once a night. Separately, a partner without Snowflake needs a daily Parquet extract of orders. You need Snowpipe for the first job and an unload for the second.
+
+
+      
+How it works
+1. What Snowpipe does. Snowpipe loads files continuously from a stage as they arrive. A pipe object holds a COPY INTO statement, and Snowflake runs it on its own serverless compute; you do not need a warehouse.
+
+2. How Snowpipe is triggered. With AUTO_INGEST = TRUE, cloud storage event notifications tell Snowpipe about new files. Or your application can call the Snowpipe REST API. Data is usually queryable within minutes, but latency is not guaranteed.
+
+3. Snowpipe load history and cost. Each pipe remembers loaded files for 14 days (bulk COPY remembers for 64 days), so it skips files it already processed. Snowpipe is billed per GB loaded, with no warehouse charge. Aim for compressed files of roughly 100 to 250 MB.
+
+4. Snowpipe Streaming. For row-level or event data needed within seconds, use Snowpipe Streaming, which loads rows through an API instead of files.
+
+5. Snowpipe does not transform much. Like bulk COPY, Snowpipe cannot join, aggregate or filter during load. Land raw data first, then transform it with dynamic tables or streams and tasks.
+
+6. Unloading with COPY INTO a location. COPY INTO @stage/path/ writes table data or the result of any SELECT, including joins, to files in a stage. Then download from an internal stage with GET, or read from external cloud storage with your cloud tools.
+
+7. Unload options. By default Snowflake writes several files in parallel (SINGLE = FALSE). MAX_FILE_SIZE limits each file's size. PARTITION BY splits output into folders by an expression, such as date. Choose the file format, such as CSV or Parquet, with FILE_FORMAT.
+
+8. Exam traps. Snowpipe uses serverless compute, not your warehouse. Auto-ingest only sees files that arrive after notifications are set up. Snowpipe cannot join or aggregate during load. COPY INTO a location writes several files by default.
+
+9. Remember in one line. Files arriving all day: Snowpipe. Rows within seconds: Snowpipe Streaming. Data out: COPY INTO a location.
+
+10. Key terms. Pipe, AUTO_INGEST, event notification, Snowpipe Streaming, COPY INTO location, GET, PARTITION BY.
+
+11. Further reading (Snowflake docs): Snowpipe — docs.snowflake.com/en/user-guide/data-load-snowpipe-intro. Unloading data — docs.snowflake.com/en/user-guide/data-unload-overview.
+
+12. Practice scenarios on Cloudyard: Snowpipe REFRESH for older files — cloudyard.in/2022/02/snowpipe-refresh-process-older-files-in-bucket/. Load multiple tables from the same bucket — cloudyard.in/2022/06/snowpipe-load-multiple-tables-with-same-bucket/. Kinesis Firehose with Snowpipe Streaming — cloudyard.in/2024/07/direct-integration-kinesis-firehose-with-snowpipe-streaming/.
+
+
+      
+Create a pipe, check it, and unload a daily extract
+-- Continuous load as files arrive
+CREATE PIPE web_events_pipe
+  AUTO_INGEST = TRUE
+AS
+  COPY INTO raw_web_events
+  FROM @web_events_stage
+  FILE_FORMAT = (TYPE = 'JSON');
+
+-- Is the pipe running?
+SELECT SYSTEM$PIPE_STATUS('web_events_pipe');
+
+-- Daily Parquet extract for a partner, split by date
+COPY INTO @partner_stage/orders/
+FROM (SELECT order_id, order_date, amount FROM orders
+      WHERE order_date = CURRENT_DATE() - 1)
+PARTITION BY (TO_VARCHAR(order_date))
+FILE_FORMAT = (TYPE = 'PARQUET');
+SYSTEM$PIPE_STATUS returns JSON showing whether the pipe is running and how many files are pending. The COPY INTO a location writes Parquet files under a folder named after yesterday's date, which the partner can read from the stage. With AUTO_INGEST, you also need event notifications set up on the cloud storage bucket.
+
+
+      
+Apply it
+Files that were in the bucket before the pipe was created never loaded. New files load fine. What happened and what do you do?
