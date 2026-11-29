@@ -1,0 +1,54 @@
+Workplace scenario
+Orders arrive as JSON. Each order has a list of items and a list of discounts, and invoice PDFs arrive separately. After a report change, revenue doubled. You need to read the JSON correctly and keep one row per order where the report expects it.
+
+
+      
+How it works
+1. Three kinds of data. Structured data has fixed columns, like a normal table. Semi-structured data, such as JSON, Avro, Parquet and XML, has a flexible shape and is usually stored in a VARIANT column. Unstructured data, such as PDFs and images, stays as files in a stage.
+
+2. Reading JSON. Read a value with a path such as payload:customer.name and convert it with ::, for example payload:amount::NUMBER. Column names are not case-sensitive, but JSON key names are: payload:customerId and payload:customerID are different keys.
+
+3. Missing, null and invalid. A key can be missing, present with a JSON null, or present with a value that cannot be converted to the type you want. These mean different things, so count them separately instead of treating every NULL the same.
+
+4. FLATTEN. FLATTEN turns each element of an array into its own row. Used with LATERAL, it keeps the parent row's columns, such as ORDER_ID, next to each element. Its output includes VALUE (the element) and INDEX (its position). Rows with an empty array disappear unless you use OUTER => TRUE.
+
+5. Watch the grain. Flattening two separate arrays in the same query pairs every element of one with every element of the other: 3 items and 2 discounts become 6 rows. To get totals per order, total each array on its own first, then join the totals by order.
+
+6. Promote important fields. Extract fields that many reports use into normal typed columns. This makes the meaning clear, catches bad values early and keeps reports simple.
+
+7. Unstructured files. Keep documents in a stage. A directory table on the stage lists the files and their metadata, such as path and size, so you can track what has arrived.
+
+8. Exam traps. JSON key names are case-sensitive. FLATTEN drops rows with empty arrays unless OUTER => TRUE. Flattening two arrays in one query multiplies rows.
+
+9. Remember in one line. Paths read JSON, FLATTEN makes rows, aggregate each array on its own.
+
+10. Key terms. VARIANT, path notation, cast (::), FLATTEN, LATERAL, OUTER, grain.
+
+11. Further reading (Snowflake docs): Querying semi-structured data — docs.snowflake.com/en/user-guide/querying-semistructured. FLATTEN — docs.snowflake.com/en/sql-reference/functions/flatten.
+
+
+      
+Turn an array into rows and keep the order ID
+WITH sample AS (
+  SELECT 101 AS order_id,
+         PARSE_JSON('{"items":[{"sku":"A","qty":2},{"sku":"B","qty":1}]}') AS payload
+)
+SELECT s.order_id,
+       f.index AS item_position,
+       f.value:sku::VARCHAR AS sku,
+       f.value:qty::NUMBER AS quantity
+FROM sample s,
+     LATERAL FLATTEN(INPUT => s.payload:items) f
+ORDER BY s.order_id, item_position;
+The query returns two rows for order 101: SKU A with quantity 2 and SKU B with quantity 1. If you added a second FLATTEN for two discounts in the same query, you would get four rows. When the report needs one row per order, total each list separately and then join.
+
+
+      
+Apply it
+One order has 3 items and 2 discounts. How many rows do you get if you flatten both lists in one query? Describe a query shape that returns one row per order with the correct item total and discount total.
+
+
+
+
+      
+Create a free account Sign in
