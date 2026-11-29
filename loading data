@@ -1,0 +1,55 @@
+Workplace scenario
+A supplier sends a daily orders file. Today it also resends a corrected copy under a new file name. Some orders now appear twice, and one row has a date that cannot be read. You need to load the data correctly, keep the corrections, and make the bad row visible for repair.
+
+
+      
+How it works
+1. Stages. A stage is where files wait before loading. Internal stages are inside Snowflake: each user has a user stage (@~), each table has a table stage (@%table_name), and you can create named stages (@stage_name), which are recommended for regular loads shared by several users or tables. External stages point to files in your own cloud storage.
+
+2. File formats. A file format tells Snowflake how to read a file: its type (CSV, JSON, Parquet and others), delimiter, header row, quote character and date format. A wrong file format causes errors or puts values in the wrong columns. For example, FIELD_OPTIONALLY_ENCLOSED_BY = '"' lets a comma inside quotes stay part of the text.
+
+3. COPY INTO. COPY INTO loads files from a stage into a table. PATTERN or FILES chooses which files to load. ON_ERROR decides what happens with bad rows: the default ABORT_STATEMENT stops the load, SKIP_FILE skips a file with errors, and CONTINUE loads the good rows. VALIDATION_MODE tests files and returns errors without loading anything.
+
+4. Snowflake remembers loaded files. For 64 days, Snowflake remembers which files were loaded into each table and skips them, so running COPY again does not load the same file twice. FORCE = TRUE ignores this and reloads files, which can duplicate data.
+
+5. Files are not orders. Load history tracks file names, not business records. If the same orders arrive in a file with a new name, they load again. Load into a landing table first, then MERGE into the final table by a business key such as ORDER_ID, with a clear rule for which version wins.
+
+6. Bad values. Keep the original raw value. TRY_ functions such as TRY_TO_DATE return NULL instead of failing, so count those NULLs and flag rows where the raw value exists but the converted value is NULL. Keep truly missing values separate from values that failed to convert.
+
+7. Check every run. Compare files expected, files loaded, rows loaded, rows rejected, and rows inserted and updated in the final table with what the source says it sent.
+
+8. Cleaning up and reloading. PURGE = TRUE deletes files from the stage after they load successfully, so loaded files do not pile up; if a delete fails, no error is returned, so check the stage now and then. TRUNCATE TABLE clears a table's load history, so the same files can be loaded again.
+
+9. Exam traps. FORCE = TRUE reloads files and can duplicate data. The default ON_ERROR for bulk COPY is ABORT_STATEMENT. VALIDATION_MODE checks files without loading them. Bulk load history lasts 64 days; Snowpipe's lasts 14 days.
+
+10. Remember in one line. Stage, file format, COPY; validate first, and never use FORCE without a reason.
+
+11. Key terms. Stage, file format, COPY INTO, ON_ERROR, VALIDATION_MODE, load metadata, MERGE.
+
+12. Further reading (Snowflake docs): COPY INTO <table> — docs.snowflake.com/en/sql-reference/sql/copy-into-table. Choosing an internal stage — docs.snowflake.com/en/user-guide/data-load-local-file-system-create-stage. Loading considerations — docs.snowflake.com/en/user-guide/data-load-considerations-load.
+
+
+      
+Test files first, then load safely
+-- 1. Check the files for errors without loading anything
+COPY INTO landing_orders
+  FROM @orders_stage/2026/11/21/
+  FILE_FORMAT = (FORMAT_NAME = 'csv_orders')
+  VALIDATION_MODE = RETURN_ERRORS;
+
+-- 2. Load the files; a file with errors is skipped as a whole
+COPY INTO landing_orders
+  FROM @orders_stage/2026/11/21/
+  FILE_FORMAT = (FORMAT_NAME = 'csv_orders')
+  ON_ERROR = SKIP_FILE;
+The first statement lists the errors it finds and loads no rows. The second statement returns one row per file with its status, rows parsed and rows loaded; files with errors are skipped so you can fix and reload them. Running the second statement again loads nothing new, because Snowflake remembers files it has already loaded into this table.
+
+
+      
+Apply it
+The supplier resent a corrected file under a new name. Sketch the steps from stage to final table so that duplicates are removed, corrections are kept and the row with a bad date stays visible.
+
+Worked reasoning
+
+      
+Snowflake documentation
