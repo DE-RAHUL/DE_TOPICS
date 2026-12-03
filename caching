@@ -5,7 +5,16 @@ Workplace scenario
 A dashboard query returns in 0.1 seconds in the morning but takes 40 seconds after lunch, with no data change
 in between. A teammate says the warehouse must be broken. You need to explain how Snowflake's caches work.
 
+Snowflake has three layers: cloud services (the "brain"), compute (virtual warehouses), and storage.
+The remote disk is the storage layer, where all your table data permanently lives.
 
+What happens during a query
+
+Cloud services checks the result cache. A hit returns the saved answer with no warehouse involved.
+If it can be answered from the metadata cache (such as COUNT(*) with no filter), it does that.
+Otherwise the warehouse runs the query. It uses metadata to work out which micro-partitions are needed (this is called pruning).
+For each needed micro-partition, it checks its local warehouse cache. If the data is there, it reads it from local SSD (fast).
+If not, it fetches it from the remote storage layer over the network (slowest). It also copies it into the local cache for next time.
       
 How it works
 1. Result cache. When a query is run again with exactly the same text and the data has not changed, 
@@ -75,3 +84,7 @@ Apply it
 Explain the scenario: why was the dashboard query 0.1 seconds in the morning and 40 seconds after lunch, with no data change?
 
 Worked reasoning
+
+overall understading 
+warehouse cache--stores in warehouse , store the raw table data , so when a query run it can fetch. but if warehouse supsend cache gets clear.
+result cached---> stores the result in cloud service layer. store the final result of query. work even when warehouse is down.
